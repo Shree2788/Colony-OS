@@ -73,23 +73,6 @@ colony-os/
 
 ---
 
-## 🔑 Required Environment Variables
-
-```env
-# Clerk (Auth)
-CLERK_SECRET_KEY=sk_live_...
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_...
-
-# AI Models  
-ANTHROPIC_API_KEY=sk-ant-...
-GOOGLE_AI_API_KEY=AIza...
-
-# Razorpay (Billing)
-RAZORPAY_KEY_ID=rzp_live_...
-RAZORPAY_KEY_SECRET=...
-```
-
----
 
 ## 🏛️ Architecture
 
