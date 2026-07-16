@@ -1,0 +1,65 @@
+.logContainer {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 6px;
+    min-height: 500px;
+    padding: 24px;
+    overflow-y: auto;
+}
+
+.logEntry {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 8px 0;
+    border-bottom: 1px solid #F9FAFB;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.logEntry:hover {
+    background: #F9FAFB;
+}
+
+.listItem {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: #4B5563;
+    transition: all 0.1s;
+}
+
+.listItem:hover {
+    background: #F9FAFB;
+    color: #111827;
+}
+
+.activeItem {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    background: #F3F4F6;
+    color: #111827;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.consoleContainer {
+    background: #000000;
+    color: #FFFFFF;
+    border-radius: 4px;
+    padding: 16px;
+    min-height: 200px;
+    max-height: 400px;
+    overflow-y: auto;
+    font-family: var(--font-mono);
+    border: 1px solid #E5E7EB;
+}

@@ -1,0 +1,86 @@
+services:
+  # ── PostgreSQL + pgvector ────────────────────────────────────────
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: colony-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: colony
+      POSTGRES_PASSWORD: colony
+      POSTGRES_DB: colony_os
+    ports:
+      - "5432:5432"
+    volumes:
+      - colony_db_data:/var/lib/postgresql/data
+      - ./infra/scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U colony -d colony_os"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis (WebSocket pub/sub + Celery broker) ─────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: colony-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - colony_redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ── FastAPI (Backend API + Orchestrator) ──────────────────────────
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: colony-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://colony:colony@db:5432/colony_os
+      REDIS_URL: redis://redis:6379/0
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./apps/api:/app
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+  # ── Celery Worker (Background task runner) ────────────────────────
+  worker:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: colony-celery
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://colony:colony@db:5432/colony_os
+      REDIS_URL: redis://redis:6379/0
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./apps/api:/app
+    command: celery -A core.celery_app worker --loglevel=info --concurrency=4
+
+volumes:
+  colony_db_data:
+    driver: local
+  colony_redis_data:
+    driver: local

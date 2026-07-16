@@ -1,0 +1,93 @@
+.settingsGrid {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 48px;
+    max-width: 1200px;
+}
+
+.sectionTitle {
+    font-size: 10px;
+    font-weight: 800;
+    color: #9CA3AF;
+    margin-bottom: 24px;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+}
+
+.vaultItem {
+    display: flex;
+    align-items: center;
+    padding: 18px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+}
+
+.vaultItem:last-child {
+    border-bottom: none;
+}
+
+.contextBox {
+    width: 100%;
+    background: rgba(0,0,0,0.2);
+    color: #A1A1AA;
+    border-radius: 16px;
+    padding: 24px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 2;
+    border: 1px solid rgba(255,255,255,0.05);
+}
+
+.contextLine {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 6px;
+}
+
+.premiumInvitation {
+    background: #111827;
+    border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 28px;
+    padding: 40px;
+    position: relative;
+    overflow: hidden;
+    color: white;
+    box-shadow: 0 30px 60px rgba(0,0,0,0.2);
+}
+
+.premiumInvitation::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+}
+
+.goldButton {
+    background: #FFFFFF;
+    color: #000000;
+    padding: 16px 24px;
+    border-radius: 14px;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    width: 100%;
+    cursor: pointer;
+    border: none;
+}
+
+.goldButton:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(255,255,255,0.1);
+}
+
+.label {
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #6B7280;
+}

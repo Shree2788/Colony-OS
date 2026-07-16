@@ -1,0 +1,322 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../node_modules/.prisma/client"
+}
+
+generator py {
+  provider                    = "prisma-client-py"
+  interface                   = "asyncio"
+  recursive_type_depth        = 5
+  enable_experimental_decimal = true
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ═══════════════════════════════════════════════════════
+// TENANCY
+// ═══════════════════════════════════════════════════════
+
+model Tenant {
+  id         String   @id @default(uuid())
+  name       String
+  slug       String   @unique
+  plan       Plan     @default(STARTER)
+  clerkOrgId String   @unique @map("clerk_org_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  users            User[]
+  agentConfigs     AgentConfig[]
+  subscription     Subscription?
+  missions            Mission[]
+  agentMemories       AgentMemory[]
+  integrationTokens    IntegrationToken[]
+  mcpConfigs          MCPConfiguration[]
+
+  @@map("tenants")
+}
+
+enum Plan {
+  STARTER
+  PRO
+  ENTERPRISE
+
+  @@map("plan")
+}
+
+// ═══════════════════════════════════════════════════════
+// USERS
+// ═══════════════════════════════════════════════════════
+
+model User {
+  id        String   @id  // Clerk user ID
+  tenantId  String   @map("tenant_id")
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email     String   @unique
+  name      String?
+  role      Role     @default(MEMBER)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  approvedAuthRequests ActionAuthRequest[] @relation("DecidedByUser")
+
+  @@index([tenantId])
+  @@map("users")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+
+  @@map("role")
+}
+
+// ═══════════════════════════════════════════════════════
+// AGENT CONFIGS
+// ═══════════════════════════════════════════════════════
+
+model AgentConfig {
+  id         String    @id @default(uuid())
+  tenantId   String    @map("tenant_id")
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name       String
+  type       AgentType
+  modelTier  ModelTier @default(CEO) @map("model_tier")
+  configJson Json      @default("{}") @map("config_json")
+  isActive   Boolean   @default(true) @map("is_active")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  missions Mission[]
+
+  @@index([tenantId])
+  @@map("agent_configs")
+}
+
+enum AgentType {
+  CEO
+  WORKER
+  ROUTER
+  MEMORY
+
+  @@map("agent_type")
+}
+
+/// Maps to the actual model used — values are the real API identifiers
+enum ModelTier {
+  /// claude-opus-4-6 — 1M context, hierarchical planning
+  CEO
+  /// claude-sonnet-4-6 — Computer Use champion (72.5% OSWorld)
+  WORKER
+  /// gemini-3.1-flash-lite — $0.25/1M tokens, triage & JSON
+  ROUTER
+  /// gemini-3.1-flash-lite with context caching — CRM memory
+  MEMORY
+
+  @@map("model_tier")
+}
+
+// ═══════════════════════════════════════════════════════
+// RUNS
+// ═══════════════════════════════════════════════════════
+
+// ═══════════════════════════════════════════════════════
+// MISSIONS & STATE GRAPH (The Work Kernel)
+// ═══════════════════════════════════════════════════════
+
+model Mission {
+  id          String         @id @default(uuid())
+  tenantId    String         @map("tenant_id")
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agentConfigId String?      @map("agent_config_id")
+  agentConfig   AgentConfig? @relation(fields: [agentConfigId], references: [id])
+  objective   String         // High-level mission description
+  status      MissionStatus  @default(DEPLOYING)
+  totalCost   Decimal?       @map("total_cost") @db.Decimal(10, 6)
+  totalTokens Int            @default(0) @map("total_tokens")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  nodes       MissionNode[]
+  events      MissionEvent[]
+  authRequests ActionAuthRequest[]
+
+  @@index([tenantId, status])
+  @@map("missions")
+}
+
+enum MissionStatus {
+  REFINING    // CEO is chatting with the user to refine the mission
+  DEPLOYING   // CEO is architecting the team
+  ACTIVE      // Dynamic workforce is executing
+  SUSPENDED   // Awaiting Auth or Manual intervention
+  COMPLETED   // Mission outcome reached
+  FAILED      // Critical kernel error or Goal unreachability
+  ABORTED     // Manually killed
+}
+
+model MissionNode {
+  id          String      @id @default(uuid())
+  missionId   String      @map("mission_id")
+  mission     Mission     @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  parentId    String?     @map("parent_id")
+  parent      MissionNode? @relation("NodeHierarchy", fields: [parentId], references: [id])
+  role        String      // Dedicated Agent Role (e.g. "Lead Scraper")
+  model       String      // e.g. "claude-3-7-sonnet"
+  status      NodeStatus  @default(INITIALIZING)
+  currentTask String?     @map("current_task")
+  toolsUsed   String[]    @map("tools_used")
+  payload     Json?       // Context/Memory specific to this node
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  children    MissionNode[] @relation("NodeHierarchy")
+
+  @@index([missionId])
+  @@map("mission_nodes")
+}
+
+enum NodeStatus {
+  INITIALIZING
+  PROCESSING
+  AWAITING_TOOL
+  SUCCESS
+  RETRIEVING
+  ERROR
+}
+
+model MissionEvent {
+  id        String   @id @default(uuid())
+  missionId String   @map("mission_id")
+  mission   Mission  @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  nodeId    String?  @map("node_id") // Optional link to specific worker
+  lvl       String   // "info" | "plan" | "tool" | "auth" | "error"
+  msg       String
+  data      Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([missionId])
+  @@map("mission_events")
+}
+
+// ═══════════════════════════════════════════════════════
+// ACTION AUTHORIZATION (Safety Gate)
+// ═══════════════════════════════════════════════════════
+
+model ActionAuthRequest {
+  id          String     @id @default(uuid())
+  tenantId    String     @map("tenant_id")
+  missionId   String     @map("mission_id")
+  mission     Mission    @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  /// "financial" | "external_push" | "data_delete"
+  actionType  String     @map("action_type")
+  description String
+  payload     Json
+  status      AuthStatus @default(PENDING)
+  decidedAt   DateTime?  @map("decided_at")
+  decidedById String?    @map("decided_by_id")
+  decidedBy   User?      @relation("DecidedByUser", fields: [decidedById], references: [id])
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  @@index([tenantId, status])
+  @@index([missionId])
+  @@map("action_auth_requests")
+}
+
+enum AuthStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("auth_status")
+}
+
+// ═══════════════════════════════════════════════════════
+// MCP (Model Context Protocol) & UNIVERSAL CONNECTORS
+// ═══════════════════════════════════════════════════════
+
+model MCPConfiguration {
+  id          String   @id @default(uuid())
+  tenantId    String   @map("tenant_id")
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String   // e.g. "Shopify Connector", "Google Drive Root"
+  type        MCPType
+  baseUrl     String?  @map("base_url") // For SSE/Remote MCP
+  credentials Json     @map("credentials") // AES Encrypted
+  permissions String[] // ["read", "write", "delete"]
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, name])
+  @@map("mcp_configurations")
+}
+
+enum MCPType {
+  LOCAL_STDIO
+  REMOTE_SSE
+  NATIVE_PLUGIN
+}
+
+// ═══════════════════════════════════════════════════════
+// AGENT MEMORIES (Universal Intelligence)
+// ═══════════════════════════════════════════════════════
+
+model AgentMemory {
+  id          String      @id @default(uuid())
+  tenantId    String      @map("tenant_id")
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  content     String      // The extracted neural state/knowledge
+  metadata    Json?       // Source Mission, Node
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  @@index([tenantId])
+  @@map("agent_memories")
+}
+
+// ═══════════════════════════════════════════════════════
+// BILLING (Razorpay)
+// ═══════════════════════════════════════════════════════
+
+model Subscription {
+  id               String    @id @default(uuid())
+  tenantId         String    @unique @map("tenant_id")
+  tenant           Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  razorpaySubId    String?   @unique @map("razorpay_sub_id")
+  plan             Plan
+  status           SubStatus @default(CREATED)
+  currentPeriodEnd DateTime? @map("current_period_end")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@map("subscriptions")
+}
+
+enum SubStatus {
+  CREATED
+  ACTIVE
+  HALTED
+  CANCELLED
+
+  @@map("sub_status")
+}
+
+// ═══════════════════════════════════════════════════════
+// INTEGRATION TOKENS (Slack, Gmail, Razorpay)
+// ═══════════════════════════════════════════════════════
+
+model IntegrationToken {
+  id             String   @id @default(uuid())
+  tenantId       String   @map("tenant_id")
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// "slack" | "gmail" | "razorpay"
+  service        String
+  encryptedCreds Json     @map("encrypted_creds") // AES-256-GCM encrypted
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, service])
+  @@map("integration_tokens")
+}
